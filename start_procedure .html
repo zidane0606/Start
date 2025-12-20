@@ -1,0 +1,1050 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>機組啟動程序 (修復版)</title>
+    <style>
+        :root {
+            --primary: #1565C0;
+            --success: #2E7D32;
+            --warning: #F57F17;
+            --danger: #C62828;
+            --bg: #F4F6F8;
+            --card: #FFFFFF;
+        }
+        body {
+            font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 10px;
+            padding-bottom: 100px;
+            color: #333;
+            /* 禁止選取文字，讓點擊更像 App */
+            -webkit-user-select: none; 
+            user-select: none;
+        }
+        
+        /* 標題與進度 */
+        header {
+            background: linear-gradient(135deg, var(--primary), #0D47A1);
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 { margin: 0; font-size: 1.4rem; }
+        .subtitle { font-size: 0.85rem; opacity: 0.9; margin-top: 5px; }
+        
+        .progress-sticky {
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            background: var(--bg);
+            padding: 5px 0 15px 0;
+        }
+        .progress-bar-bg {
+            background: #E0E0E0;
+            height: 24px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+        }
+        .progress-fill {
+            background: var(--success);
+            height: 100%;
+            width: 0%;
+            transition: width 0.3s;
+            text-align: center;
+            color: white;
+            font-size: 13px;
+            line-height: 24px;
+            font-weight: bold;
+        }
+
+        /* 階段容器 */
+        .phase-section {
+            background: var(--card);
+            border-radius: 10px;
+            margin-bottom: 20px;
+            overflow: hidden;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+            border-top: 5px solid #ccc;
+        }
+        .phase-1 { border-top-color: #29B6F6; }
+        .phase-2 { border-top-color: #66BB6A; }
+        .phase-3 { border-top-color: #FF7043; }
+        .phase-4 { border-top-color: #AB47BC; }
+
+        .phase-header {
+            padding: 15px;
+            background: #fff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            border-bottom: 1px solid #eee;
+            /* 增加點擊區域感 */
+            active: background-color: #f0f0f0;
+        }
+        .phase-body { display: none; padding: 10px; }
+        .phase-body.open { display: block; }
+
+        /* 檢查項目 (Item) */
+        .item-card {
+            border: 1px solid #E0E0E0;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            background: #fff;
+            transition: background-color 0.2s;
+        }
+        .item-card.checked {
+            background-color: #F1F8E9;
+            border-color: var(--success);
+        }
+        /* 禁用狀態樣式 */
+        .item-card.disabled-card {
+            opacity: 0.6;
+            background-color: #f9f9f9;
+            pointer-events: none; /* 禁止點擊 */
+        }
+        
+        .item-header {
+            padding: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            /* 讓點擊反應更靈敏 */
+            touch-action: manipulation;
+        }
+        
+        .header-left {
+            display: flex;
+            align-items: center;
+            flex-grow: 1;
+        }
+
+        /* Checkbox 放大好點 */
+        .item-checkbox {
+            width: 28px;
+            height: 28px;
+            margin-right: 12px;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+        .item-content {
+            display: flex;
+            flex-direction: column;
+        }
+        .item-title {
+            font-weight: 600;
+            font-size: 1rem;
+            line-height: 1.4;
+        }
+        .item-seq {
+            font-size: 0.75rem;
+            color: #757575;
+            background: #EEEEEE;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            display: inline-block;
+            width: fit-content;
+        }
+
+        /* 展開按鈕 */
+        .toggle-btn {
+            background-color: #E3F2FD;
+            color: #1565C0;
+            border: 1px solid #BBDEFB;
+            border-radius: 20px;
+            padding: 8px 14px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            white-space: nowrap;
+            margin-left: 10px;
+            transition: all 0.2s;
+            flex-shrink: 0;
+        }
+        
+        .toggle-btn.active {
+            background-color: #1565C0;
+            color: white;
+            border-color: #1565C0;
+        }
+
+        /* 詳細內容 */
+        .item-details {
+            display: none;
+            padding: 15px;
+            font-size: 0.95rem;
+            color: #424242;
+            border-top: 1px dashed #eee;
+            background-color: #fafafa;
+            border-bottom-left-radius: 8px;
+            border-bottom-right-radius: 8px;
+        }
+        .item-details.show { display: block; }
+
+        .detail-line { margin-bottom: 8px; position: relative; padding-left: 15px; }
+        .detail-line::before {
+            content: "•";
+            position: absolute;
+            left: 0;
+            color: var(--primary);
+            font-weight: bold;
+        }
+
+        /* 標籤與警告 */
+        .tag {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            font-weight: bold;
+            margin: 0 3px;
+        }
+        .tag-val { background: #E3F2FD; color: #1565c0; border: 1px solid #BBDEFB; }
+        .tag-warn { background: #FFEBEE; color: #C62828; border: 1px solid #FFCDD2; }
+
+        .alert-box {
+            background: #FFF3E0;
+            border-left: 4px solid var(--warning);
+            padding: 10px;
+            margin-top: 10px;
+            font-size: 0.9rem;
+            color: #E65100;
+            border-radius: 4px;
+        }
+        .alert-danger {
+            background: #FFEBEE;
+            border-left: 4px solid var(--danger);
+            color: #B71C1C;
+        }
+
+        /* 底部按鈕 */
+        .footer-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: white;
+            padding: 12px;
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+            display: flex;
+            gap: 10px;
+            z-index: 2000;
+        }
+        .btn {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 25px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 1rem;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        .btn-expand { background: #E1F5FE; color: #0277BD; }
+        .btn-reset { background: #CFD8DC; color: #455A64; }
+        .btn:active { transform: translateY(2px); }
+
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>🏭 2-on-1 機組啟動程序</h1>
+    <div class="subtitle">32項完整運轉程序 | 修復版 v2.0</div>
+</header>
+
+<div class="progress-sticky">
+    <div class="progress-bar-bg">
+        <div class="progress-fill" id="progressBar">0/32 (0%)</div>
+    </div>
+</div>
+
+<div class="phase-section phase-1">
+    <div class="phase-header" onclick="togglePhase(this)">
+        <span>1. 公用系統與輔機 (Items 1-11)</span>
+        <span>▼</span>
+    </div>
+    <div class="phase-body open">
+        
+        <div class="item-card" id="card_1">
+            <div class="item-header" onclick="toggleDetail('detail_1', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_1" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 1</span>
+                        <div class="item-title">熱井 (Hotwell) 補水</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_1">
+                <div class="detail-line">CT Pump 絕緣測量：> <span class="tag tag-val">5 MΩ</span></div>
+                <div class="detail-line">Condensate Tank 水位：> <span class="tag tag-val">8000 mm</span></div>
+                <div class="detail-line">Hotwell 目標水位：<span class="tag tag-val">445 ~ 1005 mm</span></div>
+                <div class="alert-box">注意：若 Tank 水位 < 800mm，泵浦跳脫。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_2">
+            <div class="item-header" onclick="toggleDetail('detail_2', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_2" data-logic="sw" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 2</span>
+                        <div class="item-title">建立廠用水系統 (SW)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_2">
+                <div class="detail-line">絕緣測量：> <span class="tag tag-val">100 MΩ</span></div>
+                <div class="detail-line">操作：SW Head Tank 進口閥置 AUTO 補水。</div>
+                <div class="detail-line">檢查：SWHE 進出口閥位正確。</div>
+            </div>
+        </div>
+
+        <div class="item-card disabled-card" id="card_3">
+            <div class="item-header" onclick="toggleDetail('detail_3', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_3" data-logic="cw" disabled onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 3</span>
+                        <div class="item-title">建立循環水系統 (CW)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_3">
+                <div class="alert-box alert-danger">⚠️ 必須先勾選「Item 2 廠用水」才能啟動！</div>
+                <div class="detail-line">前置：Stop Log 吊起，TWP/TWS 運轉 > 10分。</div>
+                <div class="detail-line">絕緣測量：> <span class="tag tag-val">100 MΩ</span></div>
+                <div class="alert-box alert-danger">格蘭 90秒 未出水，立即停止 CWP。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_4">
+            <div class="item-header" onclick="toggleDetail('detail_4', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_4" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 4</span>
+                        <div class="item-title">建立廠用/儀用空氣 (IA/PA)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_4">
+                <div class="detail-line">絕緣測量：> <span class="tag tag-val">100 MΩ</span></div>
+                <div class="detail-line">檢查：油位 > 1/2，冷卻水暢通。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_5">
+            <div class="item-header" onclick="toggleDetail('detail_5', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_5" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 5</span>
+                        <div class="item-title">建立冷凝水系統 (CP)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_5">
+                <div class="detail-line">絕緣測量：> <span class="tag tag-val">100 MΩ</span></div>
+                <div class="detail-line">啟動許可：Hotwell Level > <span class="tag tag-val">970 mm</span></div>
+                <div class="detail-line">確認：出口集管壓力 > <span class="tag tag-val">200 kPa</span></div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_6">
+            <div class="item-header" onclick="toggleDetail('detail_6', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_6" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 6</span>
+                        <div class="item-title">檢查發電機封油/氫氣</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_6">
+                <div class="detail-line">時機：需在慢車起動前先起動。</div>
+                <div class="detail-line">壓力：封油 > 氫氣壓力 + <span class="tag tag-val">37.9 kPa</span></div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_7">
+            <div class="item-header" onclick="toggleDetail('detail_7', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_7" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 7</span>
+                        <div class="item-title">起動 GT 及 ST 慢車</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_7">
+                <div class="detail-line">GT 慢車：需運轉 > <span class="tag tag-val">12 hr</span> (6 RPM)</div>
+                <div class="detail-line">ST 慢車：需運轉 > <span class="tag tag-val">24 hr</span> (12 RPM)</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_8">
+            <div class="item-header" onclick="toggleDetail('detail_8', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_8" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 8</span>
+                        <div class="item-title">輔助蒸汽系統</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_8">
+                <div class="detail-line">來源：臨時鍋爐提供。</div>
+                <div class="detail-line">壓力：約 <span class="tag tag-val">1.3 MPa</span></div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_9">
+            <div class="item-header" onclick="toggleDetail('detail_9', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_9" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 9</span>
+                        <div class="item-title">建立天然氣系統</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_9">
+                <div class="detail-line">檢查：機巡員攜帶偵測器查漏。</div>
+                <div class="detail-line">建壓：壓力建立至 <span class="tag tag-val">4500 kPa</span></div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_10">
+            <div class="item-header" onclick="toggleDetail('detail_10', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_10" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 10</span>
+                        <div class="item-title">洗管及補水</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_10">
+                <div class="detail-line">適用：長期停機後啟動。</div>
+                <div class="detail-line">動作：噴水減溫/HRSG 洗管。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_11">
+            <div class="item-header" onclick="toggleDetail('detail_11', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_11" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 11</span>
+                        <div class="item-title">建立 Gland Steam 及真空</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_11">
+                <div class="detail-line">汽封壓力：需 > <span class="tag tag-val">0.52 MPa</span></div>
+                <div class="detail-line">目標真空：< <span class="tag tag-warn">-49.4 kPa</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="phase-section phase-2">
+    <div class="phase-header" onclick="togglePhase(this)">
+        <span>2. 鍋爐飼水與準備 (Items 12-15)</span>
+        <span>▼</span>
+    </div>
+    <div class="phase-body">
+        
+        <div class="item-card" id="card_12">
+            <div class="item-header" onclick="toggleDetail('detail_12', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_12" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 12</span>
+                        <div class="item-title">建立低壓飼水系統</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_12">
+                <div class="detail-line">確認：LP ECO Inlet CV/Valve 置 AUTO。</div>
+                <div class="detail-line">連鎖：LP ECO 補水完成會自動啟動第 2 台 CP。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_13">
+            <div class="item-header" onclick="toggleDetail('detail_13', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_13" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 13</span>
+                        <div class="item-title">確認高/中壓飼水系統</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_13">
+                <div class="detail-line">確認：IP/HP ECO Inlet Valve 置 AUTO。</div>
+                <div class="detail-line">條件：FWP 油溫 > <span class="tag tag-val">30 ℃</span> 才可啟動。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_14">
+            <div class="item-header" onclick="toggleDetail('detail_14', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_14" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 14</span>
+                        <div class="item-title">起動高/中壓飼水泵 (FWP)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_14">
+                <div class="detail-line">操作：VFD AUTO ON → START。</div>
+                <div class="detail-line">檢查：振動及溫度正常，閥門全開。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_15">
+            <div class="item-header" onclick="toggleDetail('detail_15', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_15" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 15</span>
+                        <div class="item-title">建立 HRSG READY TO START</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_15">
+                <div class="detail-line">補水：IP/LP Drum 補至 Start Level。</div>
+                <div class="detail-line">暖管：開啟蒸汽管段洩水閥。</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div class="phase-section phase-3">
+    <div class="phase-header" onclick="togglePhase(this)">
+        <span>3. 氣渦輪機啟動 (Items 16-22)</span>
+        <span>▼</span>
+    </div>
+    <div class="phase-body">
+        
+        <div class="item-card" id="card_16">
+            <div class="item-header" onclick="toggleDetail('detail_16', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_16" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 16</span>
+                        <div class="item-title">確認 GT READY TO START</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_16">
+                <div class="detail-line">HMI 檢查：GT Start Permissive 顯示 READY。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_17">
+            <div class="item-header" onclick="toggleDetail('detail_17', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_17" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 17</span>
+                        <div class="item-title">第一台 GT 起動</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_17">
+                <div class="detail-line">1188 rpm：Purge (6.33 min)。</div>
+                <div class="detail-line"><span class="tag tag-warn">520 rpm</span>：點火 (Flame On)。</div>
+                <div class="detail-line"><span class="tag tag-val">3600 rpm</span>：FSNL，勵磁機投入。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_18">
+            <div class="item-header" onclick="toggleDetail('detail_18', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_18" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 18</span>
+                        <div class="item-title">汽水鼓水位三元控制</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_18">
+                <div class="detail-line">切換條件 (IP)：流量 > <span class="tag tag-val">2.5 kg/s</span>。</div>
+                <div class="detail-line">切換條件 (LP)：流量 > <span class="tag tag-val">2.7 kg/s</span>。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_19">
+            <div class="item-header" onclick="toggleDetail('detail_19', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_19" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 19</span>
+                        <div class="item-title">第二台 GT 及 HRSG 起動準備</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_19">
+                <div class="detail-line">時機：1st GT Flame On 後延遲 60 秒。</div>
+                <div class="detail-line">動作：確認第二台 FWP 啟動。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_20">
+            <div class="item-header" onclick="toggleDetail('detail_20', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_20" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 20</span>
+                        <div class="item-title">第一台 GT 併聯</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_20">
+                <div class="detail-line">初始負載：約 <span class="tag tag-val">25 MW</span>。</div>
+                <div class="detail-line">條件：自動併聯電壓差 2%，頻率 0.1Hz。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_21">
+            <div class="item-header" onclick="toggleDetail('detail_21', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_21" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 21</span>
+                        <div class="item-title">GT 溫度匹配 (Temp Matching)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_21">
+                <div class="detail-line">負載限制：Hold 在 <span class="tag tag-val">140 MW</span>。</div>
+                <div class="detail-line">溫度限制：排氣溫度降至 <span class="tag tag-val">465 ℃</span>。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_22">
+            <div class="item-header" onclick="toggleDetail('detail_22', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_22" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 22</span>
+                        <div class="item-title">第二台 GT 起動</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_22">
+                <div class="detail-line">步驟：同 Item 17 第一台 GT 起動程序。</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div class="phase-section phase-4">
+    <div class="phase-header" onclick="togglePhase(this)">
+        <span>4. 汽輪機啟動與併聯 (Items 23-32)</span>
+        <span>▼</span>
+    </div>
+    <div class="phase-body">
+        
+        <div class="item-card" id="card_23">
+            <div class="item-header" onclick="toggleDetail('detail_23', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_23" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 23</span>
+                        <div class="item-title">汽機起動前準備 (Permitted)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_23">
+                <div class="detail-line">真空：< <span class="tag tag-warn">-49.4 kPa</span></div>
+                <div class="detail-line">過熱度：蒸汽需 > 20℃ 過熱度。</div>
+                <div class="detail-line">確認：Trip System Reset (Master Reset)。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_24">
+            <div class="item-header" onclick="toggleDetail('detail_24', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_24" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 24</span>
+                        <div class="item-title">確認蒸汽導電度 (DCC)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_24">
+                <div class="detail-line">標準：Cation Conductivity < <span class="tag tag-val">1.0 μs/cm</span></div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_25">
+            <div class="item-header" onclick="toggleDetail('detail_25', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_25" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 25</span>
+                        <div class="item-title">汽機起動 (ST Auto Sequence)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_25">
+                <div class="detail-line">設定：Target State S4, Start Process Start。</div>
+                <div class="detail-line">監控：注意振動、差膨脹、軸偏心。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_26">
+            <div class="item-header" onclick="toggleDetail('detail_26', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_26" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 26</span>
+                        <div class="item-title">汽機併聯</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_26">
+                <div class="detail-line">條件：中壓 IV 開度約 1.4~2%。</div>
+                <div class="detail-line">初始負載：約 <span class="tag tag-val">20 MW</span>。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_27">
+            <div class="item-header" onclick="toggleDetail('detail_27', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_27" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 27</span>
+                        <div class="item-title">ST Forward Flow 建立</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_27">
+                <div class="detail-line">壓力條件：HP Inlet > <span class="tag tag-val">4.5 MPa</span></div>
+                <div class="detail-line">溫度條件：HP Inlet > <span class="tag tag-val">350 ℃</span></div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_28">
+            <div class="item-header" onclick="toggleDetail('detail_28', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_28" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 28</span>
+                        <div class="item-title">IPC 壓力控制 (IPC Mode)</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_28">
+                <div class="detail-line">IPC IN：IV 開至 100%，Bypass 全關。</div>
+                <div class="detail-line">負載：此時負載約 100 MW。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_29">
+            <div class="item-header" onclick="toggleDetail('detail_29', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_29" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 29</span>
+                        <div class="item-title">Temp. Matching OFF</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_29">
+                <div class="detail-line">條件：ST HP/HRH Ref 溫度達到 600℃ 且 IPC IN。</div>
+                <div class="detail-line">結果：GT 排氣溫度設定上升至 <span class="tag tag-val">677 ℃</span>。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_30">
+            <div class="item-header" onclick="toggleDetail('detail_30', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_30" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 30</span>
+                        <div class="item-title">負載控制</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_30">
+                <div class="detail-line">操作：依據調度需求調整負載命令。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_31">
+            <div class="item-header" onclick="toggleDetail('detail_31', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_31" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 31</span>
+                        <div class="item-title">低壓進汽及壓力控制</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_31">
+                <div class="detail-line">條件：壓力 > <span class="tag tag-val">180 kPa</span>，溫度 > 200℃。</div>
+            </div>
+        </div>
+
+        <div class="item-card" id="card_32">
+            <div class="item-header" onclick="toggleDetail('detail_32', this)">
+                <div class="header-left">
+                    <input type="checkbox" class="item-checkbox" id="cb_32" onclick="handleCheck(event)">
+                    <div class="item-content">
+                        <span class="item-seq">Item 32</span>
+                        <div class="item-title">第二台 HRSG Steam to ST</div>
+                    </div>
+                </div>
+                <div class="toggle-btn">展開詳情 ▼</div>
+            </div>
+            <div class="item-details" id="detail_32">
+                <div class="detail-line">HP 溫差：< 100℃。</div>
+                <div class="detail-line">HP 壓差：< 500 kPa。</div>
+                <div class="alert-box">注意：進汽時負載不可太高。</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div class="footer-bar">
+    <button class="btn btn-expand" onclick="expandAll()">全部展開</button>
+    <button class="btn btn-reset" onclick="hardReset()">強制重置 (Reset)</button>
+</div>
+
+<script>
+    // 嚴格模式，避免變數外洩
+    'use strict';
+
+    // 1. 安全存取 LocalStorage 的封裝 (防 Crash)
+    function safeStorageGet(key) {
+        try {
+            return localStorage.getItem(key);
+        } catch (e) {
+            console.warn('LocalStorage access denied or error:', e);
+            return null; // 回傳 null 讓邏輯繼續走
+        }
+    }
+
+    function safeStorageSet(key, value) {
+        try {
+            localStorage.setItem(key, value);
+        } catch (e) {
+            console.warn('LocalStorage save failed:', e);
+        }
+    }
+
+    function safeStorageRemove(key) {
+        try {
+            localStorage.removeItem(key);
+        } catch (e) {
+            console.warn('LocalStorage remove failed:', e);
+        }
+    }
+
+    // 2. 展開/收合詳細內容 (優化版)
+    function togglePhase(header) {
+        var body = header.nextElementSibling;
+        body.classList.toggle('open');
+    }
+
+    function toggleDetail(detailId, headerElement) {
+        var detail = document.getElementById(detailId);
+        var btn = headerElement.querySelector('.toggle-btn');
+        
+        if (detail.classList.contains('show')) {
+            detail.classList.remove('show');
+            if(btn) {
+                btn.classList.remove('active');
+                btn.innerText = "展開詳情 ▼";
+            }
+        } else {
+            detail.classList.add('show');
+            if(btn) {
+                btn.classList.add('active');
+                btn.innerText = "收起內容 ▲";
+            }
+        }
+    }
+
+    // 3. 處理 Checkbox 點擊 (單一入口，防止事件打架)
+    function handleCheck(event) {
+        // 阻止事件冒泡，避免觸發 Header 的展開
+        event.stopPropagation();
+        
+        var checkbox = event.target;
+        var logicType = checkbox.getAttribute('data-logic'); // 讀取邏輯標記
+
+        // 特殊邏輯處理 (Dependency)
+        if (logicType === 'sw') {
+            updateCwDependency(checkbox.checked);
+        }
+        
+        // 更新 UI 和 進度
+        updateUI(checkbox);
+        updateProgress();
+    }
+
+    function updateCwDependency(swChecked) {
+        var cwCheckbox = document.getElementById('cb_3'); // Item 3
+        var cwCard = document.getElementById('card_3');
+        
+        if (swChecked) {
+            cwCheckbox.disabled = false;
+            cwCard.classList.remove('disabled-card');
+        } else {
+            cwCheckbox.checked = false;
+            cwCheckbox.disabled = true;
+            cwCard.classList.add('disabled-card');
+            cwCard.classList.remove('checked');
+        }
+    }
+
+    function updateUI(checkbox) {
+        var card = checkbox.closest('.item-card');
+        if (checkbox.checked) {
+            card.classList.add('checked');
+        } else {
+            card.classList.remove('checked');
+        }
+    }
+
+    function updateProgress() {
+        var checkboxes = document.querySelectorAll('.item-checkbox');
+        var checkedCount = 0;
+        var state = [];
+
+        checkboxes.forEach(function(cb) {
+            if (cb.checked) checkedCount++;
+            state.push(cb.checked ? 1 : 0);
+        });
+
+        var total = checkboxes.length;
+        var percent = Math.round((checkedCount / total) * 100);
+        var bar = document.getElementById('progressBar');
+        
+        bar.style.width = percent + '%';
+        bar.innerText = checkedCount + '/' + total + ' (' + percent + '%)';
+        
+        if (percent === 100) {
+            bar.style.backgroundColor = '#4CAF50';
+        } else {
+            bar.style.backgroundColor = '#2E7D32';
+        }
+
+        // 儲存狀態 (防 Crash)
+        safeStorageSet('startup_v2_state', JSON.stringify(state));
+    }
+
+    // 4. 初始化讀取
+    function init() {
+        var savedData = safeStorageGet('startup_v2_state');
+        if (savedData) {
+            try {
+                var state = JSON.parse(savedData);
+                var checkboxes = document.querySelectorAll('.item-checkbox');
+                
+                checkboxes.forEach(function(cb, index) {
+                    if (state[index] === 1) {
+                        cb.checked = true;
+                        updateUI(cb);
+                    }
+                });
+
+                // 特別檢查 Item 2 -> Item 3 的連動
+                var swCheckbox = document.getElementById('cb_2');
+                if (swCheckbox && swCheckbox.checked) {
+                    updateCwDependency(true);
+                }
+            } catch (e) {
+                console.error('State restore failed:', e);
+            }
+        }
+        updateProgress(); // 確保進度條正確
+    }
+
+    // 5. 全部展開 / 重置
+    function expandAll() {
+        var details = document.querySelectorAll('.item-details');
+        details.forEach(function(d) {
+            d.classList.add('show');
+        });
+        var btns = document.querySelectorAll('.toggle-btn');
+        btns.forEach(function(btn) {
+            btn.classList.add('active');
+            btn.innerText = "收起內容 ▲";
+        });
+    }
+
+    function hardReset() {
+        if(confirm("確定要重置所有項目嗎？\n(將清除所有打勾狀態)")) {
+            var checkboxes = document.querySelectorAll('.item-checkbox');
+            checkboxes.forEach(function(cb) {
+                cb.checked = false;
+                updateUI(cb);
+            });
+            // 重置連動
+            updateCwDependency(false);
+            
+            safeStorageRemove('startup_v2_state');
+            updateProgress();
+            window.scrollTo(0,0);
+        }
+    }
+
+    // 啟動！
+    window.addEventListener('DOMContentLoaded', init);
+
+</script>
+
+</body>
+</html>
